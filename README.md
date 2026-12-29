@@ -17,11 +17,23 @@
 ### 图形界面（推荐）
 
 ```bash
-./build_app.sh              # 生成 dist/关键人线索工作台.app
+./build_app.sh              # macOS：生成 dist/关键人线索工作台.app
 open "dist/关键人线索工作台.app"
 # 或源码直接运行
 python3 run_gui.py
 ```
+
+Windows 版（PyInstaller 不能交叉编译，需在 Windows 上运行）：
+
+```bat
+build_win.bat
+:: 产物 dist\KeyPersonLeadWorkflow\KeyPersonLeadWorkflow.exe
+:: 和 dist\KeyPersonLeadWorkflow-Windows-x64.zip
+```
+
+没有 Windows 机器：把仓库推到 GitHub 后，`.github/workflows/build.yml` 会在
+`windows-latest` + `macos-15` 上自动打包，Artifacts 里下载
+`KeyPersonLeadWorkflow-Windows-x64.zip` / `KeyPersonLeadWorkflow-macOS-arm64.zip`。
 
 三个标签页：**姓名匹配** / **数据库管理**（导入+统计）/ **表格回填**。
 

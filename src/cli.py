@@ -61,7 +61,9 @@ def cmd_search(args):
         rows = db.search_people(conn, args.query, limit=args.limit)
         print(f"关键人匹配 {len(rows)} 条:")
         for r in rows:
-            print(f"- {r['name']} | {r['phone'] or '(无电话)'} | {r['company']} | {r['role']} | {r['source']}")
+            extra = " | ".join(x for x in (r.get("wxid") or "", r.get("address") or "") if x)
+            print(f"- {r['name']} | {r['phone'] or '(无电话)'} | {r['company'] or '-'} | {r['role']} "
+                  f"| {extra + ' | ' if extra else ''}{r['source']}")
     conn.close()
 
 
@@ -89,7 +91,7 @@ def build_parser():
 
     sp = sub.add_parser("import", help="导入/更新企业数据库")
     sp.add_argument("path")
-    sp.add_argument("--source", choices=[parsers.SOURCE_TYC, parsers.SOURCE_CN148], default=None)
+    sp.add_argument("--source", choices=list(parsers.SOURCE_LABELS.keys()), default=None)
     sp.set_defaults(func=cmd_import)
 
     sp = sub.add_parser("search", help="按姓名或公司搜索")

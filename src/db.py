@@ -41,6 +41,8 @@ CREATE TABLE IF NOT EXISTS contacts (
     role TEXT NOT NULL DEFAULT '',
     company_name TEXT NOT NULL DEFAULT '',
     company_norm TEXT NOT NULL DEFAULT '',
+    wxid TEXT NOT NULL DEFAULT '',
+    address TEXT NOT NULL DEFAULT '',
     source TEXT NOT NULL,
     imported_at TEXT NOT NULL DEFAULT ''
 );
@@ -71,7 +73,8 @@ CREATE TABLE stg_companies (
     city TEXT, address TEXT, insured TEXT, company_type TEXT, scope TEXT
 );
 CREATE TABLE stg_contacts (
-    name TEXT, phone TEXT, email TEXT, role TEXT, company_name TEXT, company_norm TEXT
+    name TEXT, phone TEXT, email TEXT, role TEXT, company_name TEXT, company_norm TEXT,
+    wxid TEXT, address TEXT
 );
 """
 
@@ -101,8 +104,17 @@ def get_conn(db_path: Optional[str] = None) -> sqlite3.Connection:
 
 def init_db(conn: sqlite3.Connection) -> None:
     conn.executescript(SCHEMA)
+    _migrate(conn)
     conn.executescript(INDEXES)
     conn.commit()
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    """Add columns introduced in later versions to existing databases."""
+    cols = {row[1] for row in conn.execute("PRAGMA table_info(contacts)")}
+    for col in ("wxid", "address"):
+        if col not in cols:
+            conn.execute(f"ALTER TABLE contacts ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
 
 
 def set_meta(conn: sqlite3.Connection, key: str, value: str) -> None:
@@ -169,7 +181,7 @@ def search_people(conn: sqlite3.Connection, query: str, limit: int = 300) -> Lis
     if not q:
         return []
     base = (
-        "SELECT name, phone, role, company_name AS company, source, email "
+        "SELECT name, phone, role, company_name AS company, source, email, wxid, address "
         "FROM contacts WHERE {cond} ORDER BY (phone != '') DESC, source LIMIT ?"
     )
     rows = conn.execute(base.format(cond="name = ?"), (q, limit)).fetchall()
@@ -205,7 +217,7 @@ def company_key_person(conn: sqlite3.Connection, company_name: str) -> Optional[
         return None
     norm = normalize_name(company_name)
     row = conn.execute(
-        "SELECT name, phone, role, company_name AS company, source, email "
+        "SELECT name, phone, role, company_name AS company, source, email, wxid, address "
         "FROM contacts WHERE company_norm = ? AND name != '' "
         "ORDER BY (phone != '') DESC, (role = '法定代表人') DESC, source LIMIT 1",
         (norm,),

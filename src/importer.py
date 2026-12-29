@@ -22,8 +22,16 @@ def _iter_records(source: str, path: str, progress_cb: ProgressCb) -> Iterator[D
         yield from parsers.iter_tyc(path, progress_cb)
     elif source == parsers.SOURCE_CN148:
         yield from parsers.iter_cn148(path, progress_cb)
+    elif source == parsers.SOURCE_SF:
+        yield from parsers.iter_sf_sql(path, progress_cb)
+    elif source == parsers.SOURCE_WX:
+        yield from parsers.iter_wx_txt(path, progress_cb)
     else:
         raise ValueError(f"unknown source: {source}")
+
+
+# sources that only contribute contact/person rows (no company table)
+CONTACT_ONLY_SOURCES = {parsers.SOURCE_SF, parsers.SOURCE_WX}
 
 
 def import_source(
@@ -63,15 +71,36 @@ def import_source(
             comp_rows = []
         if contact_rows:
             cur.executemany(
-                "INSERT INTO stg_contacts(name, phone, email, role, company_name, company_norm) "
-                "VALUES(?,?,?,?,?,?)",
+                "INSERT INTO stg_contacts(name, phone, email, role, company_name, company_norm, "
+                "wxid, address) VALUES(?,?,?,?,?,?,?,?)",
                 contact_rows,
             )
             contact_rows = []
         conn.commit()
 
+    contact_only = source in CONTACT_ONLY_SOURCES
+
     try:
         for rec in _iter_records(source, path, progress_cb):
+            if contact_only:
+                name = (rec.get("name") or "").strip()
+                if not name and not (rec.get("phone") or "").strip():
+                    skipped += 1
+                    continue
+                contact_rows.append((
+                    name,
+                    (rec.get("phone") or "").strip(),
+                    (rec.get("email") or "").strip(),
+                    (rec.get("role") or "").strip(),
+                    (rec.get("company") or "").strip(),
+                    db.normalize_name(rec.get("company") or ""),
+                    (rec.get("wxid") or "").strip(),
+                    (rec.get("address") or "").strip(),
+                ))
+                contacts += 1
+                if len(contact_rows) >= batch_size:
+                    flush()
+                continue
             company = (rec.get("company") or "").strip()
             if not company:
                 skipped += 1
@@ -96,7 +125,7 @@ def import_source(
             companies += 1
             if legal and legal not in ("-", "null"):
                 contact_rows.append((
-                    legal, phone, email, "法定代表人", company, norm
+                    legal, phone, email, "法定代表人", company, norm, "", ""
                 ))
                 contacts += 1
             if len(comp_rows) >= batch_size:
@@ -128,8 +157,8 @@ def import_source(
             )
             conn.execute(
                 "INSERT INTO contacts(name, phone, email, role, company_name, company_norm, "
-                "source, imported_at) "
-                "SELECT name, phone, email, role, company_name, company_norm, ?, ? "
+                "wxid, address, source, imported_at) "
+                "SELECT name, phone, email, role, company_name, company_norm, wxid, address, ?, ? "
                 "FROM stg_contacts",
                 (source, now),
             )

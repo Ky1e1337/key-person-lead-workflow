@@ -164,10 +164,10 @@ class App(tk.Tk):
 
         result_card = tk.Frame(self.tab_search, bg=COLORS["card"])
         result_card.pack(fill="both", expand=True, padx=14, pady=(0, 12))
-        cols = ("name", "phone", "company", "role", "source")
+        cols = ("name", "phone", "company", "role", "extra", "source")
         self.tree = ttk.Treeview(result_card, columns=cols, show="headings", height=16)
-        heads = {"name": ("姓名", 110), "phone": ("电话", 170), "company": ("公司名称", 380),
-                 "role": ("职位", 110), "source": ("来源", 110)}
+        heads = {"name": ("姓名", 100), "phone": ("电话", 150), "company": ("公司名称", 270),
+                 "role": ("职位/类型", 100), "extra": ("微信 / 地址", 230), "source": ("来源", 90)}
         for c, (label, width) in heads.items():
             self.tree.heading(c, text=label)
             self.tree.column(c, width=width, anchor="w")
@@ -200,19 +200,23 @@ class App(tk.Tk):
             self.hint_var.set(f"找到 {len(rows)} 家公司")
             for r in rows:
                 self.tree.insert("", "end", values=(
-                    r["legal_person"], r["phone"], r["name"], "法定代表人" if r["legal_person"] else "", r["source"]))
+                    r["legal_person"], r["phone"], r["name"],
+                    "法定代表人" if r["legal_person"] else "", "", r["source"]))
         else:
             rows = db.search_people(self.conn, q, limit=300)
             self.hint_var.set(f"找到 {len(rows)} 条匹配")
             for r in rows:
+                extra = " / ".join(x for x in (r.get("wxid") or "", r.get("address") or "") if x)
                 self.tree.insert("", "end", values=(
-                    r["name"], r["phone"] or "（无电话）", r["company"], r["role"], r["source"]))
+                    r["name"], r["phone"] or "（无电话）", r["company"], r["role"], extra,
+                    parsers.SOURCE_LABELS.get(r["source"], r["source"])))
         self.status_var.set(f"搜索 “{q}” 完成，共 {len(rows)} 条")
 
     # ---------------------------------------------------------------- db tab
     def _build_db_tab(self):
         card = self._card(self.tab_db, "导入 / 更新企业数据库",
-                          "支持：① 天眼查导出包（*.tar.gz，内含 Elasticsearch.txt）② 148万中国企业.csv（GBK）。\n"
+                          "支持：① 天眼查导出包（*.tar.gz，内含 Elasticsearch.txt）② 148万中国企业.csv（GBK）"
+                          "③ 顺丰快递 SQL 脚本（*.sql，或 7z 压缩包 *.001）④ 微信开放社区数据（*.txt）。\n"
                           "重复导入同一数据源会自动替换旧数据（更新）。所有数据存放在本地 SQLite。",
                           fill="x", padx=14, pady=12)
 
@@ -249,10 +253,19 @@ class App(tk.Tk):
             path = filedialog.askopenfilename(
                 title="选择天眼查导出包", initialdir=os.path.expanduser("~/Downloads"),
                 filetypes=[("天眼查导出包", "*.tar.gz *.tgz *.gz"), ("所有文件", "*.*")])
+        elif source == parsers.SOURCE_SF:
+            path = filedialog.askopenfilename(
+                title="选择顺丰 SQL 数据", initialdir=os.path.expanduser("~/Downloads"),
+                filetypes=[("顺丰 SQL / 压缩包", "*.sql *.001 *.7z"), ("所有文件", "*.*")])
+        elif source == parsers.SOURCE_WX:
+            path = filedialog.askopenfilename(
+                title="选择微信数据文件", initialdir=os.path.expanduser("~/Downloads"),
+                filetypes=[("文本文件", "*.txt *.csv"), ("所有文件", "*.*")])
         else:
             path = filedialog.askopenfilename(
                 title="选择企业数据文件", initialdir=os.path.expanduser("~/Downloads"),
-                filetypes=[("CSV 文件", "*.csv"), ("天眼查导出包", "*.tar.gz *.tgz *.gz"), ("所有文件", "*.*")])
+                filetypes=[("数据文件", "*.csv *.txt *.sql *.tar.gz *.001 *.7z"),
+                           ("所有文件", "*.*")])
         if not path:
             return
         self.start_import(path, source)

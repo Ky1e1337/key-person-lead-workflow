@@ -215,3 +215,95 @@ def test_fill_workbook(env):
     assert rows[2][1] == "胡辉"
     assert "020-38061202" in str(rows[2][2])
     assert rows[3][1] is None and rows[3][5] == "C"
+
+
+# ---------------------------------------------------------------------------
+# 顺丰 SQL / 微信 TXT
+# ---------------------------------------------------------------------------
+
+SF_SQL_LINE = ("INSERT [dbo].[Big_1_shunfeng] ([name], [phone], [province], [city], [dist], [addr]) "
+               "VALUES (N'孔祥新', N'15564153889', N'山东省', N'济南市', N'历下区', N'齐鲁软件园') \r\n")
+
+
+def make_sf_sql(path):
+    rows = [
+        SF_SQL_LINE,
+        "INSERT [dbo].[Big_1_shunfeng] ([name], [phone], [province], [city], [dist], [addr]) "
+        "VALUES (N'', N'0000000', N'四川省', N'南充市', N'顺庆区', N'某小区')\r\n",
+        "INSERT [dbo].[Big_1_shunfeng] ([name], [phone], [province], [city], [dist], [addr]) "
+        "VALUES (N'O''Brien', N'13800138000', N'北京市', N'北京市', N'朝阳区', N'朝阳路1号')\r\n",
+    ]
+    body = "USE [BigData]\r\nGO\r\n" + "".join(rows) + "GO\r\n"
+    with open(path, "wb") as f:
+        f.write(b"\xff\xfe" + body.encode("utf-16-le"))
+
+
+def test_parse_sf_line():
+    rec = parsers.parse_sf_line(SF_SQL_LINE.strip())
+    assert rec["name"] == "孔祥新"
+    assert rec["phone"] == "15564153889"
+    assert rec["address"] == "山东省济南市历下区齐鲁软件园"
+    assert rec["role"] == "顺丰收件人"
+
+
+def test_iter_sf_sql(tmp_path):
+    p = str(tmp_path / "顺丰.sql")
+    make_sf_sql(p)
+    recs = list(parsers.iter_sf_sql(p))
+    assert len(recs) == 3
+    assert recs[0]["name"] == "孔祥新" and recs[0]["phone"] == "15564153889"
+    assert recs[1]["phone"] == ""  # 0000000 占位号被清空
+    assert recs[2]["name"] == "O'Brien"
+
+
+def test_import_sf_and_search(env):
+    conn, _, _, tmp_path = env
+    p = str(tmp_path / "顺丰.sql")
+    make_sf_sql(p)
+    stats = importer.import_source(conn, parsers.SOURCE_SF, p)
+    assert stats["contacts"] == 2  # 无名无电话的占位行被跳过
+    assert stats["skipped"] == 1
+    assert stats["companies"] == 0
+    res = db.search_people(conn, "孔祥新")
+    assert res and res[0]["phone"] == "15564153889"
+    assert "齐鲁软件园" in res[0]["address"]
+    assert res[0]["source"] == "sf"
+
+
+WX_LINE_1 = ("jiuduyi,si_ctou0612,小雅,2020-12-24 12:07:06,|13747168|,http://x,13747172,"
+             "is_deleted,雅雅子,interface,4010,wxid_krrqvkktgr0t22,3,wxid_mb3c1vm7jltu22")
+WX_LINE_2 = (",si_ctou0612,姿然,2021-08-14 14:48:00,|16437620|,https://x,16568121,"
+             "is_deleted,姿然,interface,3888,wxid_h8dqfypsuqsr22,3,wxid_x8o88vlt1xuj22")
+
+
+def test_parse_wx_row():
+    rec = parsers.parse_wx_row(WX_LINE_1.split(","))
+    assert rec["name"] == "小雅"
+    assert "wxid_krrqvkktgr0t22" in rec["wxid"]
+    assert "jiuduyi" in rec["wxid"]
+    assert rec["role"] == "微信"
+
+
+def test_iter_wx_txt_and_import(env):
+    conn, _, _, tmp_path = env
+    p = str(tmp_path / "微信开放社区.txt")
+    with open(p, "w", encoding="utf-8") as f:
+        f.write(WX_LINE_1 + "\n" + WX_LINE_2 + "\n")
+    assert parsers.detect_source(p) == parsers.SOURCE_WX
+    recs = list(parsers.iter_wx_txt(p))
+    assert len(recs) == 2
+    stats = importer.import_source(conn, parsers.SOURCE_WX, p)
+    assert stats["contacts"] == 2
+    res = db.search_people(conn, "小雅")
+    assert res and "wxid_krrqvkktgr0t22" in res[0]["wxid"]
+    assert res[0]["source"] == "wx"
+
+
+def test_search_people_returns_wxid_address(env):
+    conn, _, _, tmp_path = env
+    p = str(tmp_path / "顺丰.sql")
+    make_sf_sql(p)
+    importer.import_source(conn, parsers.SOURCE_SF, p)
+    rows = db.search_people(conn, "孔祥新")
+    assert "address" in rows[0] and "wxid" in rows[0]
+    assert rows[0]["wxid"] == ""

@@ -7,6 +7,8 @@
 - **企业数据库（SQLite，本地）**
   - 天眼查导出包：`200万天眼查.tar.gz`（内含 `Elasticsearch.txt`，UTF-8 CSV）或直接解压后的 `Elasticsearch.txt`
   - 148万中国企业：`148万中国企业.csv`（GBK）
+  - 顺丰快递 SQL：`顺丰.sql`（UTF-16LE 的 SQL Server INSERT 脚本）或 7z 压缩包（`.001`/`.7z`，需本机有 7z 工具；流式读取不占磁盘）
+  - 微信开放社区数据：`微信开放社区 230w数据.txt`（无表头 CSV，提取昵称/备注 → wxid/微信号）
   - 每个数据源单独导入/更新：重复导入同一来源自动替换旧数据；可随时补充新库
 - **姓名匹配**：输入关键人姓名 → 列出姓名、电话、公司名称、职位、数据来源
 - **公司匹配**：输入公司名 → 列出法人、电话、状态等
@@ -44,6 +46,8 @@ python3 -m src.cli stats                         # 数据库统计
 python3 -m src.cli import <路径>                 # 自动识别数据源导入/更新
 python3 -m src.cli import x.tar.gz --source tyc  # 指定天眼查
 python3 -m src.cli import x.csv --source cn148   # 指定148万
+python3 -m src.cli import 顺丰.sql --source sf     # 顺丰快递 SQL（或 .001）
+python3 -m src.cli import 微信.txt --source wx     # 微信开放社区数据
 python3 -m src.cli search 黄文喜                  # 按姓名查电话+公司
 python3 -m src.cli search 闽发 --company         # 按公司查
 python3 -m src.cli fill ~/Downloads/xxx.xlsx     # 回填表格（默认输出 *_已回填.xlsx）
@@ -67,7 +71,7 @@ python3 -m pytest src/tests -q
 ```
 src/
   config.py    路径与默认值
-  parsers.py   天眼查 / 148万 解析器（流式）
+  parsers.py   天眼查 / 148万 / 顺丰 SQL / 微信 TXT 解析器（流式）
   db.py        SQLite 表结构、检索
   importer.py  导入/更新（先入暂存表，成功后整体替换）
   matcher.py   表格回填

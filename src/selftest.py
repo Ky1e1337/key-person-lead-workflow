@@ -33,7 +33,22 @@ def run_selftest(include_gui: bool = True) -> dict:
         "VALUES(?,?,?,?,?,?,?,?)",
         ("张三", "13800138000", "zs@example.com", "法定代表人", "测试科技有限公司", norm, "tyc", "2026-01-01"),
     )
+    conn.execute(
+        "INSERT INTO contacts(name, phone, email, role, company_name, company_norm, wxid, address, source, imported_at) "
+        "VALUES(?,?,?,?,?,?,?,?,?,?)",
+        ("李四", "13900139000", "", "顺丰收件人", "", "", "", "测试地址", "sf", "2026-01-01"),
+    )
+    conn.execute(
+        "INSERT INTO contacts(name, phone, email, role, company_name, company_norm, wxid, address, source, imported_at) "
+        "VALUES(?,?,?,?,?,?,?,?,?,?)",
+        ("王五", "", "", "微信", "", "", "wxid_test", "", "wx", "2026-01-01"),
+    )
     conn.commit()
+
+    sf_people = db.search_people(conn, "李四")
+    assert sf_people and sf_people[0]["address"] == "测试地址", sf_people
+    wx_people = db.search_people(conn, "王五")
+    assert wx_people and wx_people[0]["wxid"] == "wxid_test", wx_people
 
     people = db.search_people(conn, "张三")
     assert people and people[0]["phone"] == "13800138000", people

@@ -49,7 +49,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          Compress-Archive -Path "dist/KeyPersonLeadWorkflow/*" `
+          Compress-Archive -Path "dist/KeyPersonLeadWorkflow.exe" `
             -DestinationPath "${{ matrix.artifact }}.zip"
 
       - name: Package (macOS)
@@ -68,14 +68,11 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          python -c @"
-          import tkinter
-          from src import gui
-          app = gui.App()
-          app.update()
-          print('window ok:', app.winfo_width(), 'x', app.winfo_height())
-          app.destroy()
-          "@
+          $out = Join-Path $env:TEMP "kplw_selftest.json"
+          Remove-Item $out -ErrorAction SilentlyContinue
+          $p = Start-Process -FilePath "dist\KeyPersonLeadWorkflow.exe" -ArgumentList "--selftest","--selftest-out",$out -PassThru -Wait
+          if (Test-Path $out) { Get-Content $out -Raw } else { Write-Host "selftest output missing" }
+          if ($p.ExitCode -ne 0) { exit 1 }
 
       - name: Smoke test (macOS)
         if: runner.os == 'macOS'

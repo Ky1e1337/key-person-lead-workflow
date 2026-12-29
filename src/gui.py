@@ -6,6 +6,7 @@ import queue
 import sys
 import threading
 import tkinter as tk
+import traceback
 from tkinter import filedialog, messagebox, ttk
 
 from . import config, db, importer, matcher, parsers
@@ -44,6 +45,25 @@ class App(tk.Tk):
         self._build_ui()
         self.refresh_stats()
         self.after(100, self._poll_events)
+
+    def report_callback_exception(self, exc, val, tb):  # noqa: N802 (Tk API name)
+        """Log Tk callback errors and surface them instead of failing silently."""
+        detail = "".join(traceback.format_exception(exc, val, tb))
+        try:
+            with open(self._log_path(), "a", encoding="utf-8") as f:
+                f.write(detail + "\n")
+        except OSError:
+            pass
+        try:
+            messagebox.showerror(APP_TITLE, f"操作出错：{val}\n\n详细信息已写入：{self._log_path()}")
+        except Exception:
+            pass
+
+    def _log_path(self) -> str:
+        try:
+            return os.path.join(os.path.dirname(os.path.abspath(self.db_path)), "app.log")
+        except Exception:
+            return "app.log"
 
     # ------------------------------------------------------------------ style
     def _build_style(self):

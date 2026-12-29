@@ -176,38 +176,65 @@ def stats(conn: sqlite3.Connection) -> Dict:
 
 
 def search_people(conn: sqlite3.Connection, query: str, limit: int = 300) -> List[Dict]:
-    """Search key persons by name (exact first, then prefix, then substring)."""
+    """Search key persons by name: exact -> prefix (index range) -> bounded contains."""
     q = (query or "").strip()
     if not q:
         return []
-    base = (
-        "SELECT name, phone, role, company_name AS company, source, email, wxid, address "
-        "FROM contacts WHERE {cond} ORDER BY (phone != '') DESC, source LIMIT ?"
+    cols = (
+        "name, phone, role, company_name AS company, source, email, wxid, address"
     )
-    rows = conn.execute(base.format(cond="name = ?"), (q, limit)).fetchall()
-    if not rows:
-        rows = conn.execute(base.format(cond="name LIKE ?"), (q + "%", limit)).fetchall()
-    if not rows:
-        rows = conn.execute(base.format(cond="name LIKE ?"), ("%" + q + "%", limit)).fetchall()
+    order = " ORDER BY (phone != '') DESC, source"
+    # 1) exact match (uses idx_contacts_name)
+    rows = conn.execute(
+        f"SELECT {cols} FROM contacts WHERE name = ?{order} LIMIT ?", (q, limit)
+    ).fetchall()
+    if rows:
+        return [dict(r) for r in rows]
+    # 2) prefix match via index range (LIKE 'q%' is case-insensitive and would NOT use the index)
+    upper = q + "\uffff"
+    rows = conn.execute(
+        f"SELECT {cols} FROM contacts WHERE name >= ? AND name < ?{order} LIMIT ?",
+        (q, upper, limit),
+    ).fetchall()
+    if rows:
+        return [dict(r) for r in rows]
+    # 3) contains: scan bounded to at most N hits to avoid a full sort over huge match sets
+    rows = conn.execute(
+        f"SELECT * FROM (SELECT {cols} FROM contacts WHERE name LIKE ? LIMIT 2000)"
+        f"{order} LIMIT ?",
+        ("%" + q + "%", limit),
+    ).fetchall()
     return [dict(r) for r in rows]
 
 
 def search_companies(conn: sqlite3.Connection, query: str, limit: int = 100) -> List[Dict]:
+    """Search companies by name: exact (name_norm) -> prefix range -> bounded contains."""
     q = (query or "").strip()
     if not q:
         return []
-    base = (
-        "SELECT name, legal_person, phone, email, reg_no, status, reg_cap, city, "
-        "address, industry, company_type, source, name_norm "
-        "FROM companies WHERE {cond} ORDER BY (name = ?) DESC, source LIMIT ?"
+    nq = normalize_name(q)
+    cols = (
+        "name, legal_person, phone, email, reg_no, status, reg_cap, city, "
+        "address, industry, company_type, source, name_norm"
     )
-    rows = conn.execute(base.format(cond="name LIKE ?"), ("%" + q + "%", q, limit)).fetchall()
-    if not rows:
-        nq = normalize_name(q)
-        if nq:
-            rows = conn.execute(
-                base.format(cond="name_norm LIKE ?"), ("%" + nq + "%", q, limit)
-            ).fetchall()
+    order = " ORDER BY (phone != '') DESC, source"
+    rows = conn.execute(
+        f"SELECT {cols} FROM companies WHERE name_norm = ?{order} LIMIT ?", (nq, limit)
+    ).fetchall()
+    if rows:
+        return [dict(r) for r in rows]
+    upper = nq + "\uffff"
+    rows = conn.execute(
+        f"SELECT {cols} FROM companies WHERE name_norm >= ? AND name_norm < ?{order} LIMIT ?",
+        (nq, upper, limit),
+    ).fetchall()
+    if rows:
+        return [dict(r) for r in rows]
+    rows = conn.execute(
+        f"SELECT * FROM (SELECT {cols} FROM companies WHERE name_norm LIKE ? LIMIT 500)"
+        f"{order} LIMIT ?",
+        ("%" + nq + "%", limit),
+    ).fetchall()
     return [dict(r) for r in rows]
 
 

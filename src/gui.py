@@ -190,20 +190,45 @@ class App(tk.Tk):
             self.status_var.set(f"已复制电话: {vals[1]}")
 
     def do_search(self):
+        """Run the search on a worker thread so the UI never freezes."""
         q = self.search_var.get().strip()
         if not q:
             return
+        self._search_seq = getattr(self, "_search_seq", 0) + 1
+        seq = self._search_seq
+        mode = self.mode_var.get()
         for item in self.tree.get_children():
             self.tree.delete(item)
-        if self.mode_var.get() == "company":
-            rows = db.search_companies(self.conn, q, limit=100)
+        self.hint_var.set("搜索中…")
+        self.status_var.set(f"正在搜索 “{q}” …")
+        db_path = self.db_path
+
+        def worker():
+            try:
+                conn = db.get_conn(db_path)
+                try:
+                    if mode == "company":
+                        rows = db.search_companies(conn, q, limit=100)
+                    else:
+                        rows = db.search_people(conn, q, limit=300)
+                finally:
+                    conn.close()
+                self.events.put(("search_done", seq, q, mode, rows))
+            except Exception as exc:  # noqa: BLE001
+                self.events.put(("search_error", seq, str(exc)))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _show_search_result(self, q, mode, rows):
+        for item in self.tree.get_children():
+            self.tree.delete(item)
+        if mode == "company":
             self.hint_var.set(f"找到 {len(rows)} 家公司")
             for r in rows:
                 self.tree.insert("", "end", values=(
                     r["legal_person"], r["phone"], r["name"],
                     "法定代表人" if r["legal_person"] else "", "", r["source"]))
         else:
-            rows = db.search_people(self.conn, q, limit=300)
             self.hint_var.set(f"找到 {len(rows)} 条匹配")
             for r in rows:
                 extra = " / ".join(x for x in (r.get("wxid") or "", r.get("address") or "") if x)
@@ -402,6 +427,15 @@ class App(tk.Tk):
                 elif kind == "fill_error":
                     self.status_var.set("回填失败")
                     messagebox.showerror(APP_TITLE, f"回填失败：{ev[1]}")
+                elif kind == "search_done":
+                    seq = ev[1]
+                    if seq == getattr(self, "_search_seq", 0):
+                        self._show_search_result(ev[2], ev[3], ev[4])
+                elif kind == "search_error":
+                    seq = ev[1]
+                    if seq == getattr(self, "_search_seq", 0):
+                        self.status_var.set("搜索失败")
+                        messagebox.showerror(APP_TITLE, f"搜索失败：{ev[2]}")
         except queue.Empty:
             pass
         self.after(120, self._poll_events)

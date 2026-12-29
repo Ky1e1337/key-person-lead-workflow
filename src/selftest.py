@@ -118,12 +118,25 @@ def run_selftest(include_gui: bool = True) -> dict:
         app.notebook.select(app.tab_search)
         app.update()
         app.search_var.set("张三")
+        import time as _time
+
+        t0 = _time.time()
         app.do_search()
-        rows = len(app.tree.get_children())
-        app.destroy()
+        dispatch = _time.time() - t0
+        assert dispatch < 1.0, f"do_search blocked the UI thread for {dispatch:.2f}s"
+        deadline = _time.time() + 5
+        rows = 0
+        while _time.time() < deadline:
+            app.update()
+            rows = len(app.tree.get_children())
+            if rows:
+                break
+            _time.sleep(0.02)
         assert rows >= 1, "GUI search returned no rows"
+        app.destroy()
         result["gui_rows"] = rows
         result["gui_controls_visible"] = True
+        result["gui_search_dispatch_seconds"] = round(dispatch, 4)
 
     conn.close()
     return result

@@ -89,8 +89,9 @@ class App(tk.Tk):
         style.configure("Horizontal.TProgressbar", troughcolor="#e5e7eb", background=COLORS["accent"])
 
     # --------------------------------------------------------------------- ui
-    def _card(self, parent, title: str, body: str = "") -> ttk.Frame:
+    def _card(self, parent, title: str, body: str = "", **pack_kwargs) -> tk.Frame:
         outer = tk.Frame(parent, bg=COLORS["border"], bd=0, highlightthickness=0)
+        outer.pack(**pack_kwargs)
         inner = tk.Frame(outer, bg=COLORS["card"], padx=18, pady=14)
         inner.pack(fill="both", expand=True, padx=1, pady=1)
         tk.Label(inner, text=title, bg=COLORS["card"], fg=COLORS["text"],
@@ -110,6 +111,7 @@ class App(tk.Tk):
 
         notebook = ttk.Notebook(self)
         notebook.pack(fill="both", expand=True, padx=20, pady=(6, 10))
+        self.notebook = notebook
         self.tab_search = tk.Frame(notebook, bg=COLORS["bg"])
         self.tab_db = tk.Frame(notebook, bg=COLORS["bg"])
         self.tab_fill = tk.Frame(notebook, bg=COLORS["bg"])
@@ -129,14 +131,15 @@ class App(tk.Tk):
     # ------------------------------------------------------------ search tab
     def _build_search_tab(self):
         card = self._card(self.tab_search, "按关键人姓名匹配",
-                          "输入姓名（如：黄文喜），系统在天眼查 + 148万中国企业库中匹配电话号码、公司名称与职位。")
-        card.pack(fill="x", padx=14, pady=12)
+                          "输入姓名（如：黄文喜），系统在天眼查 + 148万中国企业库中匹配电话号码、公司名称与职位。",
+                          fill="x", padx=14, pady=12)
 
         row = tk.Frame(card, bg=COLORS["card"])
         row.pack(fill="x")
         self.search_var = tk.StringVar()
         self.search_entry = tk.Entry(row, textvariable=self.search_var, font=(UI_FONT, 14),
                                      bd=1, relief="solid", highlightthickness=1,
+                                     bg="#ffffff", fg=COLORS["text"], insertbackground=COLORS["text"],
                                      highlightbackground=COLORS["border"], highlightcolor=COLORS["accent"])
         self.search_entry.pack(side="left", fill="x", expand=True, ipady=7)
         self.search_entry.bind("<Return>", lambda e: self.do_search())
@@ -148,9 +151,13 @@ class App(tk.Tk):
         opt.pack(fill="x", pady=(8, 0))
         self.mode_var = tk.StringVar(value="person")
         tk.Radiobutton(opt, text="按姓名（关键人/法人）", variable=self.mode_var, value="person",
-                       bg=COLORS["card"], font=(UI_FONT, 11), activebackground=COLORS["card"]).pack(side="left")
+                       bg=COLORS["card"], fg=COLORS["text"], selectcolor=COLORS["card"],
+                       activebackground=COLORS["card"], activeforeground=COLORS["text"],
+                       font=(UI_FONT, 11)).pack(side="left")
         tk.Radiobutton(opt, text="按公司名称", variable=self.mode_var, value="company",
-                       bg=COLORS["card"], font=(UI_FONT, 11), activebackground=COLORS["card"]).pack(side="left", padx=(14, 0))
+                       bg=COLORS["card"], fg=COLORS["text"], selectcolor=COLORS["card"],
+                       activebackground=COLORS["card"], activeforeground=COLORS["text"],
+                       font=(UI_FONT, 11)).pack(side="left", padx=(14, 0))
         self.hint_var = tk.StringVar(value="")
         tk.Label(opt, textvariable=self.hint_var, bg=COLORS["card"], fg=COLORS["muted"],
                  font=(UI_FONT, 10)).pack(side="right")
@@ -206,8 +213,8 @@ class App(tk.Tk):
     def _build_db_tab(self):
         card = self._card(self.tab_db, "导入 / 更新企业数据库",
                           "支持：① 天眼查导出包（*.tar.gz，内含 Elasticsearch.txt）② 148万中国企业.csv（GBK）。\n"
-                          "重复导入同一数据源会自动替换旧数据（更新）。所有数据存放在本地 SQLite。")
-        card.pack(fill="x", padx=14, pady=12)
+                          "重复导入同一数据源会自动替换旧数据（更新）。所有数据存放在本地 SQLite。",
+                          fill="x", padx=14, pady=12)
 
         btn_row = tk.Frame(card, bg=COLORS["card"])
         btn_row.pack(fill="x")
@@ -219,7 +226,8 @@ class App(tk.Tk):
                   padx=14, pady=6, cursor="hand2", activebackground=COLORS["accent_dark"]).pack(side="left", padx=(10, 0))
         tk.Button(btn_row, text="导入任意文件（自动识别）", command=lambda: self.pick_import(None),
                   relief="flat", font=(UI_FONT, 12), padx=14, pady=6, cursor="hand2",
-                  bg="#e5e7eb").pack(side="left", padx=(10, 0))
+                  bg="#e5e7eb", fg=COLORS["text"], activebackground="#d1d5db",
+                  activeforeground=COLORS["text"]).pack(side="left", padx=(10, 0))
 
         self.progress = ttk.Progressbar(card, mode="determinate", maximum=100)
         self.progress.pack(fill="x", pady=(14, 4))
@@ -227,13 +235,14 @@ class App(tk.Tk):
         tk.Label(card, textvariable=self.progress_var, bg=COLORS["card"], fg=COLORS["muted"],
                  font=(UI_FONT, 10), anchor="w").pack(fill="x")
 
-        stats_card = self._card(self.tab_db, "数据库统计")
-        stats_card.pack(fill="both", expand=True, padx=14, pady=(0, 12))
+        stats_card = self._card(self.tab_db, "数据库统计", fill="both", expand=True, padx=14, pady=(0, 12))
         self.stats_text = tk.Text(stats_card, height=14, font=(UI_FONT, 12), bd=0,
                                   bg=COLORS["card"], fg=COLORS["text"], highlightthickness=0)
         self.stats_text.pack(fill="both", expand=True, pady=(6, 0))
         tk.Button(stats_card, text="刷新统计", command=self.refresh_stats, relief="flat",
-                  bg="#e5e7eb", font=(UI_FONT, 11), padx=12, pady=4, cursor="hand2").pack(anchor="w", pady=(6, 0))
+                  bg="#e5e7eb", fg=COLORS["text"], activebackground="#d1d5db",
+                  activeforeground=COLORS["text"], font=(UI_FONT, 11), padx=12, pady=4,
+                  cursor="hand2").pack(anchor="w", pady=(6, 0))
 
     def pick_import(self, source):
         if source == parsers.SOURCE_TYC:
@@ -275,15 +284,17 @@ class App(tk.Tk):
     def _build_fill_tab(self):
         card = self._card(self.tab_fill, "回填线索表格",
                           "选择下载目录里的企业表格（列：公司名称 / 姓名 / 电话 / 职位 / 是否使用企业微信 / 重要级）。\n"
-                          "系统按公司名称匹配本地库中的关键人，回填姓名、电话、职位，并另存为新文件，不改动原表。")
-        card.pack(fill="x", padx=14, pady=12)
+                          "系统按公司名称匹配本地库中的关键人，回填姓名、电话、职位，并另存为新文件，不改动原表。",
+                          fill="x", padx=14, pady=12)
 
         row = tk.Frame(card, bg=COLORS["card"])
         row.pack(fill="x")
         self.xlsx_var = tk.StringVar(value=config.DEFAULT_XLSX if os.path.exists(config.DEFAULT_XLSX) else "")
-        entry = tk.Entry(row, textvariable=self.xlsx_var, font=(UI_FONT, 11), bd=1, relief="solid")
+        entry = tk.Entry(row, textvariable=self.xlsx_var, font=(UI_FONT, 11), bd=1, relief="solid",
+                         bg="#ffffff", fg=COLORS["text"], insertbackground=COLORS["text"])
         entry.pack(side="left", fill="x", expand=True, ipady=6)
         tk.Button(row, text="选择表格…", command=self.pick_xlsx, relief="flat", bg="#e5e7eb",
+                  fg=COLORS["text"], activebackground="#d1d5db", activeforeground=COLORS["text"],
                   font=(UI_FONT, 12), padx=12, pady=6, cursor="hand2").pack(side="left", padx=(10, 0))
         tk.Button(row, text="开始回填并导出", command=self.start_fill, bg=COLORS["green"], fg="#fff",
                   relief="flat", font=(UI_FONT, 12, "bold"), padx=16, pady=6, cursor="hand2").pack(side="left", padx=(10, 0))
@@ -294,8 +305,7 @@ class App(tk.Tk):
         tk.Label(card, textvariable=self.fill_var, bg=COLORS["card"], fg=COLORS["muted"],
                  font=(UI_FONT, 10), anchor="w").pack(fill="x")
 
-        log_card = self._card(self.tab_fill, "回填结果")
-        log_card.pack(fill="both", expand=True, padx=14, pady=(0, 12))
+        log_card = self._card(self.tab_fill, "回填结果", fill="both", expand=True, padx=14, pady=(0, 12))
         self.fill_log = tk.Text(log_card, height=16, font=(UI_FONT, 12), bd=0,
                                 bg=COLORS["card"], fg=COLORS["text"], highlightthickness=0)
         self.fill_log.pack(fill="both", expand=True, pady=(6, 0))

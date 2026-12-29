@@ -67,12 +67,48 @@ def run_selftest(include_gui: bool = True) -> dict:
 
         app = gui.App(db_path=db_path)
         app.update()
+
+        def walk(w):
+            yield w
+            for child in w.winfo_children():
+                yield from walk(child)
+
+        def texts(root):
+            found = []
+            for w in walk(root):
+                try:
+                    t = w.cget("text")
+                except Exception:
+                    continue
+                if t:
+                    found.append((str(t), w))
+            return found
+
+        # 关键控件必须真实可见（曾经 _card 未 pack 导致卡片全部不可见）
+        assert app.search_entry.winfo_ismapped(), "搜索输入框未显示"
+        mapped_texts = [t for t, w in texts(app.tab_search) if w.winfo_ismapped()]
+        assert any("搜索" in t for t in mapped_texts), f"搜索按钮未显示: {mapped_texts}"
+
+        app.notebook.select(app.tab_db)
+        app.update()
+        db_texts = [t for t, w in texts(app.tab_db) if w.winfo_ismapped()]
+        assert any("导入天眼查数据" in t for t in db_texts), f"导入按钮未显示: {db_texts}"
+        assert any("导入 148万中国企业" in t for t in db_texts), "148万导入按钮未显示"
+
+        app.notebook.select(app.tab_fill)
+        app.update()
+        fill_texts = [t for t, w in texts(app.tab_fill) if w.winfo_ismapped()]
+        assert any("开始回填并导出" in t for t in fill_texts), f"回填按钮未显示: {fill_texts}"
+
+        app.notebook.select(app.tab_search)
+        app.update()
         app.search_var.set("张三")
         app.do_search()
         rows = len(app.tree.get_children())
         app.destroy()
         assert rows >= 1, "GUI search returned no rows"
         result["gui_rows"] = rows
+        result["gui_controls_visible"] = True
 
     conn.close()
     return result
